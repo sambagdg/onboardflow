@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/table";
 import { cn, formatDate } from "@/lib/utils";
 import { getAppUrl } from "@/lib/app-url";
+import { getTemplateOptions } from "@/lib/templates";
 import type { Project } from "@/types";
 
 export default async function DashboardPage() {
@@ -59,6 +60,7 @@ export default async function DashboardPage() {
   ];
 
   const appUrl = await getAppUrl();
+  const templates = await getTemplateOptions(supabase);
 
   return (
     <div className="flex flex-col gap-10">
@@ -70,7 +72,7 @@ export default async function DashboardPage() {
             {projects.length} espace{projects.length !== 1 ? "s" : ""} d&apos;onboarding
           </p>
         </div>
-        <NewProjectDialog />
+        <NewProjectDialog templates={templates} />
       </div>
 
       {projects.length === 0 ? (
@@ -85,7 +87,7 @@ export default async function DashboardPage() {
               Créez votre premier espace : une checklist, un lien, et votre client s&apos;occupe du reste.
             </p>
           </div>
-          <NewProjectDialog />
+          <NewProjectDialog templates={templates} />
         </div>
       ) : (
         <>

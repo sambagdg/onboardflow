@@ -33,3 +33,21 @@ export interface Project {
   tasks?: Task[];
   submissions?: Submission[];
 }
+
+/* Modèle de checklist : une liste de tâches types, sans état (rien n'est « fait » dans un modèle) */
+export interface TemplateTask {
+  id: string;
+  template_id: string;
+  title: string;
+  description?: string | null;
+  kind: "action" | "document";
+  position: number;
+}
+
+export interface Template {
+  id: string;
+  agency_id: string;
+  name: string;
+  created_at: string;
+  template_tasks?: TemplateTask[];
+}
