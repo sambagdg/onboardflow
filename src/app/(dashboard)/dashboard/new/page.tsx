@@ -6,6 +6,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { cn } from "@/lib/utils";
+import { createServerClient } from "@/lib/supabase/server";
+import { getTemplateOptions } from "@/lib/templates";
+import { TemplateSelect } from "@/components/dashboard/TemplateSelect";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 
@@ -15,6 +18,7 @@ export default async function NewProjectPage({
   searchParams: SearchParams;
 }) {
   const { error } = await searchParams;
+  const templates = await getTemplateOptions(await createServerClient());
 
   return (
     <div className="mx-auto max-w-xl">
@@ -63,6 +67,8 @@ export default async function NewProjectPage({
             className="h-10"
           />
         </div>
+
+        <TemplateSelect templates={templates} />
 
         <div className="flex items-center justify-end gap-2 pt-2">
           <Link href="/dashboard" className={cn(buttonVariants({ variant: "ghost" }), "h-10 rounded-full px-4")}>

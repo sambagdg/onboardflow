@@ -70,8 +70,57 @@ export async function createProject(formData: FormData) {
     redirect(`/dashboard/new?error=${encodeURIComponent(error.message)}`);
   }
 
+  // Modèle choisi : on copie ses tâches dans le nouvel espace
+  const templateId = formData.get("templateId");
+  if (typeof templateId === "string" && templateId) {
+    // Filtre agency_id en plus des RLS : impossible d'utiliser le modèle d'une autre agence
+    const { data: template } = await supabase
+      .from("templates")
+      .select("id, template_tasks(title, description, kind, position)")
+      .eq("id", templateId)
+      .eq("agency_id", user.id)
+      .maybeSingle();
+
+    const templateTasks = (template?.template_tasks ?? []).sort((a, b) => a.position - b.position);
+
+    if (templateTasks.length > 0) {
+      const { error: tasksError } = await supabase.from("tasks").insert(
+        templateTasks.map((t, i) => ({
+          project_id: data.id,
+          title: t.title,
+          description: t.description,
+          kind: t.kind,
+          position: i,
+        })),
+      );
+
+      // Pas d'espace à moitié créé : on annule le projet si les tâches échouent
+      if (tasksError) {
+        await supabase.from("projects").delete().eq("id", data.id);
+        redirect(`/dashboard/new?error=${encodeURIComponent("Impossible d'appliquer le modèle")}`);
+      }
+    }
+  }
+
   revalidatePath("/dashboard");
   redirect(`/dashboard/${data.id}`);
+}
+
+export async function deleteTemplate(templateId: string) {
+  if (typeof templateId !== "string" || !templateId) return;
+
+  const supabase = await createServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) redirect("/login");
+
+  // Les tâches du modèle partent avec lui (on delete cascade). Les espaces déjà créés ne bougent pas.
+  await supabase.from("templates").delete().eq("id", templateId).eq("agency_id", user.id);
+
+  revalidatePath("/dashboard/templates");
+  revalidatePath("/dashboard");
 }
 
 export async function updateProject(formData: FormData) {

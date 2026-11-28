@@ -9,8 +9,10 @@ import { Label } from "@/components/ui/label";
 import { createProject } from "@/app/actions";
 import { Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
+import type { TemplateOption } from "@/lib/templates";
+import { TemplateSelect } from "./TemplateSelect";
 
-export function NewProjectDialog() {
+export function NewProjectDialog({ templates }: { templates: TemplateOption[] }) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -50,6 +52,8 @@ export function NewProjectDialog() {
               placeholder="Contexte du projet, notes internes…"
             />
           </div>
+
+          <TemplateSelect templates={templates} />
 
           <div className="flex justify-end gap-2 pt-1">
             <Button
