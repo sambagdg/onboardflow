@@ -99,6 +99,63 @@ export async function updateProject(formData: FormData) {
   revalidatePath(`/dashboard/${id}`);
 }
 
+/* Copie les tâches d'un projet dans un nouveau modèle réutilisable */
+export async function saveAsTemplate(formData: FormData): Promise<{ error?: string }> {
+  const projectId = formData.get("projectId");
+  const name = String(formData.get("name") ?? "").trim().slice(0, 100);
+
+  if (typeof projectId !== "string" || !projectId) return { error: "Projet invalide" };
+  if (!name) return { error: "Donnez un nom au modèle" };
+
+  const supabase = await createServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) redirect("/login");
+
+  // On ne copie que des champs « structure » : jamais l'état du client (coché, validé, refus)
+  const { data: project } = await supabase
+    .from("projects")
+    .select("id, tasks(title, description, kind, position, created_at)")
+    .eq("id", projectId)
+    .eq("agency_id", user.id)
+    .maybeSingle();
+
+  if (!project) return { error: "Projet introuvable" };
+
+  const tasks = (project.tasks ?? []).sort(
+    (a, b) => a.position - b.position || a.created_at.localeCompare(b.created_at),
+  );
+  if (tasks.length === 0) return { error: "Ce projet n'a aucune tâche à enregistrer" };
+
+  const { data: template, error } = await supabase
+    .from("templates")
+    .insert({ agency_id: user.id, name })
+    .select("id")
+    .single();
+
+  if (error || !template) return { error: "Impossible de créer le modèle" };
+
+  const { error: tasksError } = await supabase.from("template_tasks").insert(
+    tasks.map((t, i) => ({
+      template_id: template.id,
+      title: t.title,
+      description: t.description,
+      kind: t.kind,
+      position: i,
+    })),
+  );
+
+  // Pas de modèle vide : si les tâches échouent, on supprime le modèle créé juste avant
+  if (tasksError) {
+    await supabase.from("templates").delete().eq("id", template.id);
+    return { error: "Impossible d'enregistrer les tâches du modèle" };
+  }
+
+  return {};
+}
+
 /* Page client (sans compte) : le jeton du lien est la seule preuve d'accès */
 export async function toggleTaskByToken(
   token: string,

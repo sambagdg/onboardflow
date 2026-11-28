@@ -6,6 +6,7 @@ import { AddTaskForm } from "@/components/dashboard/AddTaskForm";
 import { TaskRow } from "@/components/dashboard/TaskRow";
 import { CopyLinkButton } from "@/components/dashboard/CopyLinkButton";
 import { EditProjectDialog } from "@/components/dashboard/EditProjectDialog";
+import { SaveTemplateDialog } from "@/components/dashboard/SaveTemplateDialog";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -71,6 +72,11 @@ export default async function ProjectDetailPage({
               id={project.id}
               clientName={project.client_name}
               description={project.description}
+            />
+            <SaveTemplateDialog
+              projectId={project.id}
+              clientName={project.client_name}
+              taskCount={tasks.length}
             />
             <CopyLinkButton url={clientUrl} />
           </div>
