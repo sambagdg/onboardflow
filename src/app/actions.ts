@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { createServerClient } from "@/lib/supabase/server";
 import { addDays, daysBetween, parisDay, slugify } from "@/lib/utils";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { isHexColor } from "@/lib/brand";
 
 export async function login(formData: FormData) {
   const email = formData.get("email") as string;
@@ -107,6 +108,41 @@ export async function createProject(formData: FormData) {
 
   revalidatePath("/dashboard");
   redirect(`/dashboard/${data.id}`);
+}
+
+/* Nom et couleur de l'agence, affichés sur la page de ses clients */
+export async function updateSettings(formData: FormData): Promise<{ error?: string }> {
+  const agencyName = String(formData.get("agencyName") ?? "").trim();
+  const brandColor = String(formData.get("brandColor") ?? "").trim();
+
+  if (agencyName.length > 80) return { error: "Le nom ne doit pas dépasser 80 caractères" };
+  // Même règle que le check SQL : seule une vraie couleur peut atteindre le CSS de la page client
+  if (brandColor && !isHexColor(brandColor)) {
+    return { error: "Couleur invalide (format attendu : #2563eb)" };
+  }
+
+  const supabase = await createServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) redirect("/login");
+
+  // Une seule ligne par agence (clé primaire) : on la crée ou on la met à jour
+  const { error } = await supabase.from("agency_settings").upsert(
+    {
+      agency_id: user.id,
+      agency_name: agencyName || null,
+      brand_color: brandColor ? brandColor.toLowerCase() : null,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "agency_id" },
+  );
+
+  if (error) return { error: "Impossible d'enregistrer les réglages" };
+
+  revalidatePath("/dashboard/settings");
+  return {};
 }
 
 export async function deleteTemplate(templateId: string) {
