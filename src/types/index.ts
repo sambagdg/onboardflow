@@ -34,6 +34,15 @@ export interface Project {
   submissions?: Submission[];
 }
 
+/* Réglages de l'agence, affichés sur la page de ses clients (une ligne par agence) */
+export interface AgencySettings {
+  agency_id: string;
+  agency_name: string | null;
+  brand_color: string | null; // "#RRGGBB"
+  logo_path: string | null;
+  updated_at: string;
+}
+
 /* Modèle de checklist : une liste de tâches types, sans état (rien n'est « fait » dans un modèle) */
 export interface TemplateTask {
   id: string;
@@ -42,6 +51,7 @@ export interface TemplateTask {
   description?: string | null;
   kind: "action" | "document";
   position: number;
+  due_in_days?: number | null; // délai en jours après la création de l'espace
 }
 
 export interface Template {

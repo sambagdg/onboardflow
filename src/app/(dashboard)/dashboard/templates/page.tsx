@@ -71,6 +71,14 @@ export default async function TemplatesPage() {
                         <Check className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label="Action à cocher" />
                       )}
                       <span className="truncate">{t.title}</span>
+                      {t.due_in_days != null && (
+                        <span
+                          title={`À faire sous ${t.due_in_days} jour${t.due_in_days !== 1 ? "s" : ""} après la création de l'espace`}
+                          className="ml-auto shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-muted-foreground"
+                        >
+                          J+{t.due_in_days}
+                        </span>
+                      )}
                     </li>
                   ))}
                 </ol>

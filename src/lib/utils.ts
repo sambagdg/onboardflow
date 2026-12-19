@@ -37,8 +37,22 @@ export function isOverdue(
   completed: boolean,
 ): boolean {
   if (!dueDate || completed) return false;
-  const today = new Intl.DateTimeFormat("sv-SE", {
-    timeZone: "Europe/Paris",
-  }).format(new Date());
-  return dueDate < today;
+  return dueDate < parisDay();
+}
+
+/* Le jour "AAAA-MM-JJ" à Paris pour un instant donné (sv-SE formate justement en AAAA-MM-JJ) */
+export function parisDay(date: Date = new Date()): string {
+  return new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" }).format(date);
+}
+
+/* "2026-11-28" + 7 → "2026-12-05" (calcul en UTC : pas de piège heure d'été) */
+export function addDays(day: string, days: number): string {
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/* Nombre de jours entre deux jours "AAAA-MM-JJ" (négatif si `to` est avant `from`) */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 }

@@ -3,8 +3,9 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createServerClient } from "@/lib/supabase/server";
-import { slugify } from "@/lib/utils";
+import { addDays, daysBetween, parisDay, slugify } from "@/lib/utils";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { LOGO_BUCKET, LOGO_MAX_BYTES, isHexColor } from "@/lib/brand";
 
 export async function login(formData: FormData) {
   const email = formData.get("email") as string;
@@ -76,7 +77,7 @@ export async function createProject(formData: FormData) {
     // Filtre agency_id en plus des RLS : impossible d'utiliser le modèle d'une autre agence
     const { data: template } = await supabase
       .from("templates")
-      .select("id, template_tasks(title, description, kind, position)")
+      .select("id, template_tasks(title, description, kind, position, due_in_days)")
       .eq("id", templateId)
       .eq("agency_id", user.id)
       .maybeSingle();
@@ -84,6 +85,8 @@ export async function createProject(formData: FormData) {
     const templateTasks = (template?.template_tasks ?? []).sort((a, b) => a.position - b.position);
 
     if (templateTasks.length > 0) {
+      // Délai relatif → vraie date : aujourd'hui (jour de Paris) + N jours
+      const today = parisDay();
       const { error: tasksError } = await supabase.from("tasks").insert(
         templateTasks.map((t, i) => ({
           project_id: data.id,
@@ -91,6 +94,7 @@ export async function createProject(formData: FormData) {
           description: t.description,
           kind: t.kind,
           position: i,
+          due_date: t.due_in_days != null ? addDays(today, t.due_in_days) : null,
         })),
       );
 
@@ -104,6 +108,126 @@ export async function createProject(formData: FormData) {
 
   revalidatePath("/dashboard");
   redirect(`/dashboard/${data.id}`);
+}
+
+/* Nom et couleur de l'agence, affichés sur la page de ses clients */
+export async function updateSettings(formData: FormData): Promise<{ error?: string }> {
+  const agencyName = String(formData.get("agencyName") ?? "").trim();
+  const brandColor = String(formData.get("brandColor") ?? "").trim();
+
+  if (agencyName.length > 80) return { error: "Le nom ne doit pas dépasser 80 caractères" };
+  // Même règle que le check SQL : seule une vraie couleur peut atteindre le CSS de la page client
+  if (brandColor && !isHexColor(brandColor)) {
+    return { error: "Couleur invalide (format attendu : #2563eb)" };
+  }
+
+  const supabase = await createServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) redirect("/login");
+
+  // Une seule ligne par agence (clé primaire) : on la crée ou on la met à jour
+  const { error } = await supabase.from("agency_settings").upsert(
+    {
+      agency_id: user.id,
+      agency_name: agencyName || null,
+      brand_color: brandColor ? brandColor.toLowerCase() : null,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "agency_id" },
+  );
+
+  if (error) return { error: "Impossible d'enregistrer les réglages" };
+
+  revalidatePath("/dashboard/settings");
+  return {};
+}
+
+// Le type déclaré par le navigateur se falsifie : on lit les premiers octets du fichier
+function sniffImage(bytes: Uint8Array): { mime: string; ext: string } | null {
+  const ascii = (from: number, to: number) => String.fromCharCode(...bytes.slice(from, to));
+  if (bytes[0] === 0x89 && ascii(1, 4) === "PNG") return { mime: "image/png", ext: "png" };
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return { mime: "image/jpeg", ext: "jpg" };
+  if (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") return { mime: "image/webp", ext: "webp" };
+  return null;
+}
+
+export async function uploadLogo(formData: FormData): Promise<{ error?: string; path?: string }> {
+  const file = formData.get("logo");
+  if (!(file instanceof File) || file.size === 0) return { error: "Aucun fichier reçu" };
+  if (file.size > LOGO_MAX_BYTES) return { error: "Logo trop lourd (500 Ko maximum)" };
+
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const image = sniffImage(bytes);
+  if (!image) return { error: "Format non pris en charge (PNG, JPEG ou WebP)" };
+
+  const supabase = await createServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) redirect("/login");
+
+  const { data: current } = await supabase
+    .from("agency_settings")
+    .select("logo_path")
+    .eq("agency_id", user.id)
+    .maybeSingle();
+
+  // Nom unique à chaque envoi : le nouveau logo n'est jamais masqué par un ancien en cache
+  const path = `${user.id}/logo-${Date.now()}.${image.ext}`;
+  const { error: uploadError } = await supabase.storage
+    .from(LOGO_BUCKET)
+    .upload(path, bytes, { contentType: image.mime });
+
+  if (uploadError) return { error: "Impossible d'envoyer le logo" };
+
+  const { error } = await supabase
+    .from("agency_settings")
+    .upsert({ agency_id: user.id, logo_path: path, updated_at: new Date().toISOString() }, { onConflict: "agency_id" });
+
+  if (error) {
+    // Compensation : pas de fichier orphelin si la ligne n'a pas pu être enregistrée
+    await supabase.storage.from(LOGO_BUCKET).remove([path]);
+    return { error: "Impossible d'enregistrer le logo" };
+  }
+
+  // L'ancien logo ne sert plus (un échec ici ne gêne pas l'agence : simple fichier en trop)
+  if (current?.logo_path) await supabase.storage.from(LOGO_BUCKET).remove([current.logo_path]);
+
+  revalidatePath("/dashboard/settings");
+  return { path };
+}
+
+export async function removeLogo(): Promise<{ error?: string }> {
+  const supabase = await createServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) redirect("/login");
+
+  const { data: current } = await supabase
+    .from("agency_settings")
+    .select("logo_path")
+    .eq("agency_id", user.id)
+    .maybeSingle();
+
+  if (!current?.logo_path) return {};
+
+  const { error } = await supabase
+    .from("agency_settings")
+    .update({ logo_path: null, updated_at: new Date().toISOString() })
+    .eq("agency_id", user.id);
+
+  if (error) return { error: "Impossible de retirer le logo" };
+
+  await supabase.storage.from(LOGO_BUCKET).remove([current.logo_path]);
+
+  revalidatePath("/dashboard/settings");
+  return {};
 }
 
 export async function deleteTemplate(templateId: string) {
@@ -166,7 +290,7 @@ export async function saveAsTemplate(formData: FormData): Promise<{ error?: stri
   // On ne copie que des champs « structure » : jamais l'état du client (coché, validé, refus)
   const { data: project } = await supabase
     .from("projects")
-    .select("id, tasks(title, description, kind, position, created_at)")
+    .select("id, created_at, tasks(title, description, kind, position, created_at, due_date)")
     .eq("id", projectId)
     .eq("agency_id", user.id)
     .maybeSingle();
@@ -177,6 +301,9 @@ export async function saveAsTemplate(formData: FormData): Promise<{ error?: stri
     (a, b) => a.position - b.position || a.created_at.localeCompare(b.created_at),
   );
   if (tasks.length === 0) return { error: "Ce projet n'a aucune tâche à enregistrer" };
+
+  // Le jour (à Paris) où l'espace a été créé : point de départ des délais
+  const projectDay = parisDay(new Date(project.created_at));
 
   const { data: template, error } = await supabase
     .from("templates")
@@ -193,6 +320,10 @@ export async function saveAsTemplate(formData: FormData): Promise<{ error?: stri
       description: t.description,
       kind: t.kind,
       position: i,
+      // Date fixe → délai depuis la création de l'espace (borné comme le check SQL : 0 à 365)
+      due_in_days: t.due_date
+        ? Math.min(365, Math.max(0, daysBetween(projectDay, t.due_date)))
+        : null,
     })),
   );
 

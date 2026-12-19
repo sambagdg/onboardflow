@@ -98,6 +98,20 @@
   --ring: oklch(0.707 0.165 254.624);
 }
 
+/* ── Couleur de l'agence sur la page client ──────────────────────── */
+/* La page pose --brand-* (calculés et validés côté serveur) ; on remplace
+   la couleur principale pour tout ce qui est à l'intérieur, dans chaque thème. */
+.brand-scope {
+  --primary: var(--brand-light);
+  --primary-foreground: var(--brand-light-fg);
+  --ring: var(--brand-light);
+}
+.dark .brand-scope {
+  --primary: var(--brand-dark);
+  --primary-foreground: var(--brand-dark-fg);
+  --ring: var(--brand-dark);
+}
+
 /* ── Base reset ──────────────────────────────────────────────────── */
 @layer base {
   * {

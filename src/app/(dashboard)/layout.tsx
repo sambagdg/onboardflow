@@ -37,6 +37,12 @@ export default async function DashboardLayout({ children }: { children: React.Re
             >
               Modèles
             </Link>
+            <Link
+              href="/dashboard/settings"
+              className="rounded-full px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              Réglages
+            </Link>
           </nav>
 
           <div className="ml-auto flex items-center gap-2">
