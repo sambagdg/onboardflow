@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { createServerClient } from "@/lib/supabase/server";
 import { addDays, daysBetween, parisDay, slugify } from "@/lib/utils";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { isHexColor } from "@/lib/brand";
+import { LOGO_BUCKET, LOGO_MAX_BYTES, isHexColor } from "@/lib/brand";
 
 export async function login(formData: FormData) {
   const email = formData.get("email") as string;
@@ -140,6 +140,91 @@ export async function updateSettings(formData: FormData): Promise<{ error?: stri
   );
 
   if (error) return { error: "Impossible d'enregistrer les réglages" };
+
+  revalidatePath("/dashboard/settings");
+  return {};
+}
+
+// Le type déclaré par le navigateur se falsifie : on lit les premiers octets du fichier
+function sniffImage(bytes: Uint8Array): { mime: string; ext: string } | null {
+  const ascii = (from: number, to: number) => String.fromCharCode(...bytes.slice(from, to));
+  if (bytes[0] === 0x89 && ascii(1, 4) === "PNG") return { mime: "image/png", ext: "png" };
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return { mime: "image/jpeg", ext: "jpg" };
+  if (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") return { mime: "image/webp", ext: "webp" };
+  return null;
+}
+
+export async function uploadLogo(formData: FormData): Promise<{ error?: string; path?: string }> {
+  const file = formData.get("logo");
+  if (!(file instanceof File) || file.size === 0) return { error: "Aucun fichier reçu" };
+  if (file.size > LOGO_MAX_BYTES) return { error: "Logo trop lourd (500 Ko maximum)" };
+
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const image = sniffImage(bytes);
+  if (!image) return { error: "Format non pris en charge (PNG, JPEG ou WebP)" };
+
+  const supabase = await createServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) redirect("/login");
+
+  const { data: current } = await supabase
+    .from("agency_settings")
+    .select("logo_path")
+    .eq("agency_id", user.id)
+    .maybeSingle();
+
+  // Nom unique à chaque envoi : le nouveau logo n'est jamais masqué par un ancien en cache
+  const path = `${user.id}/logo-${Date.now()}.${image.ext}`;
+  const { error: uploadError } = await supabase.storage
+    .from(LOGO_BUCKET)
+    .upload(path, bytes, { contentType: image.mime });
+
+  if (uploadError) return { error: "Impossible d'envoyer le logo" };
+
+  const { error } = await supabase
+    .from("agency_settings")
+    .upsert({ agency_id: user.id, logo_path: path, updated_at: new Date().toISOString() }, { onConflict: "agency_id" });
+
+  if (error) {
+    // Compensation : pas de fichier orphelin si la ligne n'a pas pu être enregistrée
+    await supabase.storage.from(LOGO_BUCKET).remove([path]);
+    return { error: "Impossible d'enregistrer le logo" };
+  }
+
+  // L'ancien logo ne sert plus (un échec ici ne gêne pas l'agence : simple fichier en trop)
+  if (current?.logo_path) await supabase.storage.from(LOGO_BUCKET).remove([current.logo_path]);
+
+  revalidatePath("/dashboard/settings");
+  return { path };
+}
+
+export async function removeLogo(): Promise<{ error?: string }> {
+  const supabase = await createServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) redirect("/login");
+
+  const { data: current } = await supabase
+    .from("agency_settings")
+    .select("logo_path")
+    .eq("agency_id", user.id)
+    .maybeSingle();
+
+  if (!current?.logo_path) return {};
+
+  const { error } = await supabase
+    .from("agency_settings")
+    .update({ logo_path: null, updated_at: new Date().toISOString() })
+    .eq("agency_id", user.id);
+
+  if (error) return { error: "Impossible de retirer le logo" };
+
+  await supabase.storage.from(LOGO_BUCKET).remove([current.logo_path]);
 
   revalidatePath("/dashboard/settings");
   return {};

@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import { notFound } from "next/navigation";
-import { brandPalette, isHexColor } from "@/lib/brand";
+import { brandPalette, isHexColor, logoUrl } from "@/lib/brand";
 import { cn } from "@/lib/utils";
 import { Lock } from "lucide-react";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -32,7 +32,7 @@ export default async function OnboardingPage({
   // Réglages de l'agence propriétaire du projet (client admin : on filtre nous-mêmes par agency_id)
   const { data: settings } = await supabase
     .from("agency_settings")
-    .select("agency_name, brand_color")
+    .select("agency_name, brand_color, logo_path")
     .eq("agency_id", project.agency_id)
     .maybeSingle();
 
@@ -59,7 +59,20 @@ export default async function OnboardingPage({
     <div className={cn("flex min-h-screen flex-col bg-background", palette && "brand-scope")} style={brandStyle}>
       <header className="sticky top-0 z-40 border-b border-border/60 bg-background/90 backdrop-blur-xl backdrop-saturate-150 supports-backdrop-filter:bg-background/70">
         <div className="mx-auto flex h-14 max-w-2xl items-center justify-between gap-4 px-4 sm:px-6">
-          <span className="truncate text-[17px] font-semibold tracking-tight">{agencyName}</span>
+          <span className="flex min-w-0 items-center gap-2.5">
+            {settings?.logo_path && (
+              // eslint-disable-next-line @next/next/no-img-element -- petite image publique, pas besoin d'optimisation
+              <img
+                src={logoUrl(settings.logo_path)}
+                alt={settings.agency_name ? "" : "Logo de l'agence"}
+                className="h-8 w-auto max-w-32 shrink-0 object-contain"
+              />
+            )}
+            {/* Logo sans nom : le logo suffit, on n'affiche pas « OnboardFlow » à côté */}
+            {(settings?.agency_name || !settings?.logo_path) && (
+              <span className="truncate text-[17px] font-semibold tracking-tight">{agencyName}</span>
+            )}
+          </span>
           <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
             <Lock className="h-3.5 w-3.5" />
             Espace privé

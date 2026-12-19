@@ -13,10 +13,10 @@ export default async function SettingsPage() {
   // Les RLS ne renvoient que la ligne de l'agence connectée (aucune ligne tant qu'elle n'a rien enregistré)
   const { data } = await supabase
     .from("agency_settings")
-    .select("agency_name, brand_color")
+    .select("agency_name, brand_color, logo_path")
     .maybeSingle();
 
-  const settings = data as Pick<AgencySettings, "agency_name" | "brand_color"> | null;
+  const settings = data as Pick<AgencySettings, "agency_name" | "brand_color" | "logo_path"> | null;
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-10">
@@ -31,13 +31,14 @@ export default async function SettingsPage() {
 
         <h1 className="text-3xl font-semibold tracking-[-0.03em]">Réglages</h1>
         <p className="mt-1 text-[15px] text-muted-foreground">
-          Personnalisez la page que voient vos clients : votre nom, vos couleurs.
+          Personnalisez la page que voient vos clients : votre logo, votre nom, vos couleurs.
         </p>
       </div>
 
       <SettingsForm
         initialName={settings?.agency_name ?? ""}
         initialColor={settings?.brand_color ?? DEFAULT_BRAND_COLOR}
+        initialLogoPath={settings?.logo_path ?? null}
       />
     </div>
   );

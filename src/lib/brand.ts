@@ -65,3 +65,16 @@ export function brandPalette(hex: string) {
   const dark = ensureContrast(hex, DARK_BG, "#ffffff");
   return { light, lightFg: textColorOn(light), dark, darkFg: textColorOn(dark) };
 }
+
+/* Logo de l'agence (bucket public "agency-logos", migration 012) */
+
+export const LOGO_BUCKET = "agency-logos";
+// 500 Ko : sous la limite de 1 Mo du bucket ET de celle du corps des server actions (1 Mo)
+export const LOGO_MAX_BYTES = 500 * 1024;
+export const LOGO_ACCEPT = "image/png,image/jpeg,image/webp";
+
+// URL publique construite sans appel réseau ; même format que storage.getPublicUrl()
+export function logoUrl(path: string): string {
+  const encoded = path.split("/").map(encodeURIComponent).join("/");
+  return `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/${LOGO_BUCKET}/${encoded}`;
+}
