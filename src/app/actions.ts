@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createServerClient } from "@/lib/supabase/server";
-import { slugify } from "@/lib/utils";
+import { addDays, daysBetween, parisDay, slugify } from "@/lib/utils";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export async function login(formData: FormData) {
@@ -76,7 +76,7 @@ export async function createProject(formData: FormData) {
     // Filtre agency_id en plus des RLS : impossible d'utiliser le modèle d'une autre agence
     const { data: template } = await supabase
       .from("templates")
-      .select("id, template_tasks(title, description, kind, position)")
+      .select("id, template_tasks(title, description, kind, position, due_in_days)")
       .eq("id", templateId)
       .eq("agency_id", user.id)
       .maybeSingle();
@@ -84,6 +84,8 @@ export async function createProject(formData: FormData) {
     const templateTasks = (template?.template_tasks ?? []).sort((a, b) => a.position - b.position);
 
     if (templateTasks.length > 0) {
+      // Délai relatif → vraie date : aujourd'hui (jour de Paris) + N jours
+      const today = parisDay();
       const { error: tasksError } = await supabase.from("tasks").insert(
         templateTasks.map((t, i) => ({
           project_id: data.id,
@@ -91,6 +93,7 @@ export async function createProject(formData: FormData) {
           description: t.description,
           kind: t.kind,
           position: i,
+          due_date: t.due_in_days != null ? addDays(today, t.due_in_days) : null,
         })),
       );
 
@@ -166,7 +169,7 @@ export async function saveAsTemplate(formData: FormData): Promise<{ error?: stri
   // On ne copie que des champs « structure » : jamais l'état du client (coché, validé, refus)
   const { data: project } = await supabase
     .from("projects")
-    .select("id, tasks(title, description, kind, position, created_at)")
+    .select("id, created_at, tasks(title, description, kind, position, created_at, due_date)")
     .eq("id", projectId)
     .eq("agency_id", user.id)
     .maybeSingle();
@@ -177,6 +180,9 @@ export async function saveAsTemplate(formData: FormData): Promise<{ error?: stri
     (a, b) => a.position - b.position || a.created_at.localeCompare(b.created_at),
   );
   if (tasks.length === 0) return { error: "Ce projet n'a aucune tâche à enregistrer" };
+
+  // Le jour (à Paris) où l'espace a été créé : point de départ des délais
+  const projectDay = parisDay(new Date(project.created_at));
 
   const { data: template, error } = await supabase
     .from("templates")
@@ -193,6 +199,10 @@ export async function saveAsTemplate(formData: FormData): Promise<{ error?: stri
       description: t.description,
       kind: t.kind,
       position: i,
+      // Date fixe → délai depuis la création de l'espace (borné comme le check SQL : 0 à 365)
+      due_in_days: t.due_date
+        ? Math.min(365, Math.max(0, daysBetween(projectDay, t.due_date)))
+        : null,
     })),
   );
 

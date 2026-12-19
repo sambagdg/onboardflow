@@ -42,6 +42,7 @@ export interface TemplateTask {
   description?: string | null;
   kind: "action" | "document";
   position: number;
+  due_in_days?: number | null; // délai en jours après la création de l'espace
 }
 
 export interface Template {
