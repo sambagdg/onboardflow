@@ -6,7 +6,7 @@ import { updateSettings } from "@/app/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { DEFAULT_BRAND_COLOR, isHexColor, textColorOn } from "@/lib/brand";
+import { DEFAULT_BRAND_COLOR, brandPalette, isHexColor } from "@/lib/brand";
 
 export function SettingsForm({
   initialName,
@@ -21,9 +21,11 @@ export function SettingsForm({
   const [saved, setSaved] = useState(false);
   const [pending, startTransition] = useTransition();
 
-  // Tant que la saisie n'est pas une couleur complète, l'aperçu garde la dernière valeur sûre
-  const previewColor = isHexColor(color) ? color : DEFAULT_BRAND_COLOR;
-  const previewText = textColorOn(previewColor);
+  // Tant que la saisie n'est pas une couleur complète, l'aperçu garde la couleur par défaut
+  const pickerColor = isHexColor(color) ? color : DEFAULT_BRAND_COLOR;
+  // L'aperçu montre la couleur réellement affichée au client (ajustée si elle manque de contraste)
+  const { light: previewColor, lightFg: previewText } = brandPalette(pickerColor);
+  const adjusted = previewColor !== pickerColor.toLowerCase();
 
   function handleSubmit(formData: FormData) {
     setError(null);
@@ -57,7 +59,7 @@ export function SettingsForm({
             {/* Sélecteur natif + saisie hexadécimale : les deux pilotent la même valeur */}
             <input
               type="color"
-              value={previewColor}
+              value={pickerColor}
               onChange={(e) => setColor(e.target.value)}
               aria-label="Choisir la couleur"
               className="h-9 w-12 shrink-0 cursor-pointer rounded-md border border-input bg-transparent p-1"
@@ -83,6 +85,12 @@ export function SettingsForm({
           </div>
           {color !== "" && !isHexColor(color) && (
             <p className="text-xs text-destructive">Format attendu : # suivi de 6 caractères (ex : #2563eb).</p>
+          )}
+          {isHexColor(color) && adjusted && (
+            <p className="text-xs text-muted-foreground">
+              Couleur trop claire pour du texte sur fond blanc : vos clients verront une teinte un peu plus
+              foncée ({previewColor}) pour rester lisible.
+            </p>
           )}
         </div>
 
